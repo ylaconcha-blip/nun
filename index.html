@@ -408,6 +408,10 @@ const bgImg = new Image()
 bgImg.crossOrigin = 'anonymous'
 bgImg.src = 'https://uwduhddojpodzyvipbrq.supabase.co/storage/v1/object/public/nun-media/seabed%20sonar%20mapping.jpg'
 
+const skeletonImg = new Image()
+skeletonImg.crossOrigin = 'anonymous'
+skeletonImg.src = 'https://uwduhddojpodzyvipbrq.supabase.co/storage/v1/object/public/nun-media/skeleton.png'
+
 let nodos=[], conxs=[], narrativas=[], narrativaNodos=[], nc=[]
 let hover=null, seleccionado=null, activo=null
 let historial=[], vivo=false
@@ -550,6 +554,13 @@ function galeriaNav(dir){
 function frame(){
   t+=.005;ctx.clearRect(0,0,cvs.width,cvs.height)
   if(bgImg.complete&&bgImg.naturalWidth>0){ctx.save();ctx.globalAlpha=.06;ctx.drawImage(bgImg,0,0,cvs.width,cvs.height);ctx.restore()}
+  if(skeletonImg.complete&&skeletonImg.naturalWidth>0){
+  const sw=cvs.width*.72
+  const sh=sw*(skeletonImg.naturalHeight/skeletonImg.naturalWidth)
+  const sx=(cvs.width-sw)/2
+  const sy=(cvs.height-sh)/2+Math.sin(t_anim*.4)*18*devicePixelRatio
+  ctx.save();ctx.globalAlpha=.045;ctx.drawImage(skeletonImg,sx,sy,sw,sh);ctx.restore()
+}
   const g=ctx.createRadialGradient(cvs.width/2,cvs.height/2,0,cvs.width/2,cvs.height/2,cvs.width*.7)
   g.addColorStop(0,'rgba(5,8,16,0)');g.addColorStop(1,'rgba(5,8,16,.7)')
   ctx.fillStyle=g;ctx.fillRect(0,0,cvs.width,cvs.height)
