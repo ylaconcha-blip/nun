@@ -558,7 +558,7 @@ function frame(){
   const sw=cvs.width*.72
   const sh=sw*(skeletonImg.naturalHeight/skeletonImg.naturalWidth)
   const sx=(cvs.width-sw)/2
-  const sy=(cvs.height-sh)/2+Math.sin(t_anim*.4)*18*devicePixelRatio
+  const sy=(cvs.height-sh)/2+Math.sin(t*.4)*18*devicePixelRatio
   ctx.save();ctx.globalAlpha=.045;ctx.drawImage(skeletonImg,sx,sy,sw,sh);ctx.restore()
 }
   const g=ctx.createRadialGradient(cvs.width/2,cvs.height/2,0,cvs.width/2,cvs.height/2,cvs.width*.7)
