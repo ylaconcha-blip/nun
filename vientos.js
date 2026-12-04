@@ -2,7 +2,8 @@
 // Fuente: Open-Meteo API (gratuita, sin key)
 // Se integra al canvas principal de trayectoria.html
 // Uso: vientos.init(canvas, ctx, proyFn) al inicio
-//      vientos.draw() dentro de frame() — ANTES del clearRect
+//      vientos.draw() dentro de frame() — DESPUÉS del clearRect y del fondo,
+//      ANTES de las demás capas
 
 const vientos = (() => {
 
@@ -59,12 +60,15 @@ const vientos = (() => {
           const p = lote[i]
           const h = item.hourly
           if (!h) return
-          const hIdx = Math.min(new Date().getHours(), (h.wind_speed_10m?.length || 1) - 1)
+          // la serie horaria viene en UTC (timezone=UTC): indexar con hora UTC
+          const hIdx = Math.min(new Date().getUTCHours(), (h.wind_speed_10m?.length || 1) - 1)
           const spd  = h.wind_speed_10m?.[hIdx]    ?? 0
           const dir  = h.wind_direction_10m?.[hIdx] ?? 0
+          // convención meteorológica: dir = de dónde VIENE el viento
+          // u (este) = -spd·sin(dir), v (norte) = -spd·cos(dir)
           const rad  = dir * Math.PI / 180
           const u    = -spd * Math.sin(rad)
-          const v    =  spd * Math.cos(rad)
+          const v    = -spd * Math.cos(rad)
           const ri   = LATS.reduce((b, la, ii) => Math.abs(la - p.lat) < Math.abs(LATS[b] - p.lat) ? ii : b, 0)
           const ci   = LONS.reduce((b, lo, ii) => Math.abs(lo - p.lon) < Math.abs(LONS[b] - p.lon) ? ii : b, 0)
           campo[ri][ci] = { u, v, spd }
