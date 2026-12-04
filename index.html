@@ -443,11 +443,24 @@ async function init(){
     db.from('narrativas').select('*'),
     db.from('narrativa_nodos').select('*').order('orden')
   ])
-  nodos=n||[];conxs=c||[];narrativas=nav||[];narrativaNodos=nn||[]
+  nodos=n||[];conxs=unaPorPar(c||[]);narrativas=nav||[];narrativaNodos=nn||[]
   setTimeout(() => {
     document.getElementById('nav').style.opacity = '1'
   }, 2800)
   setup()
+}
+
+// Las conexiones son bidireccionales: A→B y B→A son la misma relación.
+// Si la base trae el par repetido, se conserva una sola fila (la de mayor peso),
+// así el panel de asociaciones no repite nodos ni se dibujan líneas dobles.
+function unaPorPar(lista){
+  const porPar=new Map()
+  lista.forEach(c=>{
+    const k=[c.nodo_origen,c.nodo_destino].sort().join('|')
+    const previa=porPar.get(k)
+    if(!previa||c.peso>previa.peso)porPar.set(k,{...c,bidireccional:true})
+  })
+  return [...porPar.values()]
 }
 
 async function cargarCables(){
