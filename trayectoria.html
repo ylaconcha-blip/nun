@@ -213,7 +213,7 @@ const MB_ESTUDIOS = [
   { id:'5371230531', tipo:'ave',     especie:'Spheniscus humboldti',   nombre:'pingüino de Humboldt' },
   { id:'2911040',    tipo:'ave',     especie:'Phoebastria irrorata',   nombre:'albatros de Galápagos' },
   { id:'492444603',  tipo:'tortuga', especie:'Chelonia mydas',         nombre:'tortuga verde Pacífico' },
-  { id:'1381110575', tipo:'tortuga', especie:'Numenius tahitiensis',   nombre:'Kivi Kuaka' },
+  { id:'1381110575', tipo:'ave',     especie:'Numenius tahitiensis',   nombre:'Kivi Kuaka' },
 ]
 
 // ── ESTADO ────────────────────────────────────────────────────────
@@ -270,7 +270,7 @@ function conectarAIS(){
       FilterMessageTypes: ['PositionReport','ShipStaticData']
     }))
     // ocultar loading tras conexión
-    setTimeout(()=>document.getElementById('loading').classList.add('out'), 1200)
+    setTimeout(ocultarLoading, 1200)
   }
 
   aisWs.onmessage = async (e) => {
@@ -308,15 +308,6 @@ function conectarAIS(){
         b.callSign = (s.CallSign||'').trim()
         barcos.set(mmsi, b)
       }
-
-      // limpiar expirados
-      const now = Date.now()
-      barcos.forEach((v,k)=>{ if(now-v.updated > EXPIRE_MS) barcos.delete(k) })
-
-      // actualizar UI
-      const vivos = barcos.size
-      document.getElementById('es-barcos').textContent = `${vivos} activos`
-      document.getElementById('st-b').textContent      = `${vivos} barcos`
     } catch(err){}
   }
 
@@ -327,53 +318,44 @@ function conectarAIS(){
   }
 }
 
+// limpieza periódica de barcos sin señal (antes corría en cada mensaje AIS)
+setInterval(()=>{
+  const now = Date.now()
+  barcos.forEach((v,k)=>{ if(now-v.updated > EXPIRE_MS) barcos.delete(k) })
+  const vivos = barcos.size
+  if (aisWs && aisWs.readyState === WebSocket.OPEN)
+    document.getElementById('es-barcos').textContent = `${vivos} activos`
+  document.getElementById('st-b').textContent      = `${vivos} barcos`
+}, 5000)
+
 // ── MOVEBANK ──────────────────────────────────────────────────────
+// La función netlify/functions/movebank devuelve JSON:
+// [{ id, puntos:[[lat,lon],...], ultima:'timestamp' }]
 async function cargarMovebank(){
   for (const est of MB_ESTUDIOS){
+    const clave = est.tipo==='ballena' ? 'ballenas' : est.tipo==='tortuga' ? 'tortugas' : 'aves'
     try {
       const res = await fetch(`/.netlify/functions/movebank?study_id=${est.id}`)
       if (!res.ok) continue
-      const csv    = await res.text()
-      const lineas = csv.trim().split('\n')
-      if (lineas.length < 2) continue
-      const h    = lineas[0].split(',').map(x=>x.replace(/"/g,'').trim())
-      const iLat = h.indexOf('location-lat')
-      const iLon = h.indexOf('location-long')
-      const iId  = h.indexOf('individual-local-identifier')
-      const iTs  = h.indexOf('timestamp')
-      if (iLat<0||iLon<0) continue
-
-      const ind = new Map()
-      for (let i=1; i<lineas.length; i++){
-        const cols = lineas[i].split(',')
-        const lat  = parseFloat(cols[iLat])
-        const lon  = parseFloat(cols[iLon])
-        const id   = (cols[iId]||'').replace(/"/g,'') || 'x'
-        const ts   = (cols[iTs]||'').replace(/"/g,'')
-        if (isNaN(lat)||isNaN(lon)) continue
-        if (!ind.has(id)) ind.set(id,{locs:[],lastDate:''})
-        const entry = ind.get(id)
-        entry.locs.push({lat,lon})
-        if (ts > entry.lastDate) entry.lastDate = ts
-      }
-
-      ind.forEach((d,id)=>{
-        if (d.locs.length < 2) return
+      const data = await res.json()
+      data.forEach(ind=>{
+        if (!ind.puntos || ind.puntos.length < 2) return
         animales.push({
-          lats: d.locs.map(l=>l.lat),
-          lons: d.locs.map(l=>l.lon),
+          lats: ind.puntos.map(p=>p[0]),
+          lons: ind.puntos.map(p=>p[1]),
           tipo: est.tipo, especie: est.especie,
           nombreEstudio: est.nombre,
-          individuoId: id, lastDate: d.lastDate,
+          individuoId: ind.id, lastDate: ind.ultima || '',
           animOffset: Math.random()
         })
       })
-
-      const clave = est.tipo==='ballena' ? 'ballenas' : est.tipo==='tortuga' ? 'tortugas' : 'aves'
-      const n = animales.filter(a=>a.tipo===est.tipo).length
-      document.getElementById('es-'+clave).textContent = `${n} individuos`
     } catch(err){}
   }
+  // estado final por capa (también cuando un estudio no devolvió datos)
+  ;[['ballena','ballenas'],['ave','aves'],['tortuga','tortugas']].forEach(([tipo,clave])=>{
+    const n = animales.filter(a=>a.tipo===tipo).length
+    document.getElementById('es-'+clave).textContent = n ? `${n} individuos` : 'sin datos'
+  })
   document.getElementById('st-a').textContent = `${animales.length} animales rastreados`
 }
 
@@ -652,10 +634,13 @@ function mostrarInfo(el){
   const rows  = document.getElementById('info-rows')
   document.getElementById('info').classList.add('visible')
   rows.innerHTML=''
+  // texto seguro: nombres AIS y datasets OBIS son datos externos
   const row=(k,v)=>{
     if(v===null||v===undefined||v==='') return
     const d=document.createElement('div'); d.className='ir'
-    d.innerHTML=`<span class="ik">${k}</span><span class="iv">${v}</span>`
+    const sk=document.createElement('span'); sk.className='ik'; sk.textContent=k
+    const sv=document.createElement('span'); sv.className='iv'; sv.textContent=v
+    d.append(sk,sv)
     rows.appendChild(d)
   }
 
@@ -701,6 +686,10 @@ function cerrarInfo(){
 }
 
 // ── INICIO ────────────────────────────────────────────────────────
+// la pantalla de carga ya no depende solo de AIS: se oculta igual a los 6 s
+function ocultarLoading(){ document.getElementById('loading').classList.add('out') }
+setTimeout(ocultarLoading, 6000)
+
 window.addEventListener('resize',redim)
 redim()
 requestAnimationFrame(frame)
