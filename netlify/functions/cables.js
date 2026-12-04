@@ -5,6 +5,11 @@ exports.handler = async () => {
 
   return new Promise((resolve) => {
     const req = https.get(url, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume()
+        resolve({ statusCode: 502, body: `submarinecablemap respondió ${res.statusCode}` })
+        return
+      }
       let data = ''
       res.on('data', chunk => data += chunk)
       res.on('end', () => {
@@ -19,6 +24,7 @@ exports.handler = async () => {
         })
       })
     })
+    req.setTimeout(20000, () => req.destroy(new Error('tiempo de espera agotado')))
     req.on('error', (e) => {
       resolve({ statusCode: 500, body: e.message })
     })
