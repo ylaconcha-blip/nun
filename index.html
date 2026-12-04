@@ -417,9 +417,10 @@ let hover=null, seleccionado=null, activo=null
 let historial=[], vivo=false
 let t=0, drag=null, ddx=0, ddy=0, clickX=0, clickY=0
 let narrativaActiva=null
+let panelToken=0 // evita que una carga lenta pise al nodo abierto después
 let galeriaFragmentos=[], galeriaIdx=0
 const barcos=new Map(), animales=[]
-let cables=[], aisWs=null
+let cables=[], cablesGeo=[], cablesW=0, cablesH=0, aisWs=null
 
 const cvs=document.getElementById('c')
 const ctx=cvs.getContext('2d')
@@ -453,13 +454,14 @@ async function cargarCables(){
   try{
     const res=await fetch('/.netlify/functions/cables')
     if(!res.ok)return
-    const geo=await res.json();cables=[]
+    const geo=await res.json();cablesGeo=[]
     geo.features?.forEach(f=>{
       const geom=f.geometry;if(!geom)return
       const lines=geom.type==='MultiLineString'?geom.coordinates:geom.type==='LineString'?[geom.coordinates]:[]
-      lines.forEach(line=>{const pts=line.map(([lon,lat])=>proyectar(lat,lon));if(pts.length>1)cables.push(pts)})
+      lines.forEach(line=>{if(line.length>1)cablesGeo.push(line)})
     })
-    document.getElementById('cnt-cables').textContent=cables.length||''
+    cablesW=0 // fuerza reproyección en el próximo frame
+    document.getElementById('cnt-cables').textContent=cablesGeo.length||''
   }catch(e){}
 }
 
@@ -495,21 +497,26 @@ function conectarAIS(){
       const pos=msg.Message?.PositionReport;if(!pos)return
       const lat=pos.Latitude,lon=pos.Longitude;if(!lat||!lon||lat===0||lon===0)return
       barcos.set(pos.UserId,{lat,lon,heading:pos.TrueHeading||pos.CourseOverGround||0,speed:pos.SpeedOverGround||0,updated:Date.now()})
-      const ahora=Date.now();barcos.forEach((v,k)=>{if(ahora-v.updated>600000)barcos.delete(k)})
-      document.getElementById('cnt-barcos').textContent=barcos.size||''
     }catch(e){}
   }
   aisWs.onclose=()=>setTimeout(conectarAIS,10000)
 }
+// limpieza periódica de barcos sin señal (antes corría en cada mensaje AIS)
+setInterval(()=>{
+  const ahora=Date.now();barcos.forEach((v,k)=>{if(ahora-v.updated>600000)barcos.delete(k)})
+  document.getElementById('cnt-barcos').textContent=barcos.size||''
+},5000)
 
 // ── SETUP ─────────────────────────────────────────────────────────
 function setup(){
   redim()
   nc=nodos.map((n,i)=>{
+    // ox/oy en fracción del canvas (0–1): se reescalan con cualquier cambio de tamaño
     const a=(i/nodos.length)*Math.PI*2,r=.2+Math.random()*.22
-    const x=cvs.width/2+Math.cos(a)*cvs.width*r,y=cvs.height/2+Math.sin(a)*cvs.height*r*.62
+    const fx=.5+Math.cos(a)*r,fy=.5+Math.sin(a)*r*.62
+    const x=fx*cvs.width,y=fy*cvs.height
     const numC=conxs.filter(c=>c.nodo_origen===n.id||(c.bidireccional&&c.nodo_destino===n.id)).length
-    return{...n,x,y,ox:x,oy:y,fase:Math.random()*Math.PI*2,vel:.18+Math.random()*.25,amp:(4+Math.random()*5)*devicePixelRatio,fs:Math.max(10,10+Math.min(numC,10))*devicePixelRatio}
+    return{...n,x,y,ox:fx,oy:fy,fase:Math.random()*Math.PI*2,vel:.18+Math.random()*.25,amp:(4+Math.random()*5)*devicePixelRatio,fs:Math.max(10,10+Math.min(numC,10))*devicePixelRatio}
   })
   frame()
 }
@@ -564,10 +571,14 @@ function frame(){
   const g=ctx.createRadialGradient(cvs.width/2,cvs.height/2,0,cvs.width/2,cvs.height/2,cvs.width*.7)
   g.addColorStop(0,'rgba(5,8,16,0)');g.addColorStop(1,'rgba(5,8,16,.7)')
   ctx.fillStyle=g;ctx.fillRect(0,0,cvs.width,cvs.height)
-  nc.forEach(n=>{if(n===drag)return;n.x=n.ox+Math.sin(t*n.vel+n.fase)*n.amp;n.y=n.oy+Math.cos(t*n.vel*.7+n.fase*1.4)*n.amp*.55})
+  nc.forEach(n=>{const bx=n.ox*cvs.width,by=n.oy*cvs.height;if(n===drag){n.x=bx;n.y=by;return};n.x=bx+Math.sin(t*n.vel+n.fase)*n.amp;n.y=by+Math.cos(t*n.vel*.7+n.fase*1.4)*n.amp*.55})
 
   if(vivo){
-    // cables
+    // cables — se reproyectan cuando cambia el tamaño del canvas
+    if(cablesGeo.length>0&&(cablesW!==cvs.width||cablesH!==cvs.height)){
+      cables=cablesGeo.map(line=>line.map(([lon,lat])=>proyectar(lat,lon)))
+      cablesW=cvs.width;cablesH=cvs.height
+    }
     if(cables.length>0){
       const al=capasOn.cables?.07:.015
       ctx.save();ctx.strokeStyle=`rgba(180,220,255,${al})`;ctx.lineWidth=.6*devicePixelRatio
@@ -696,6 +707,7 @@ function seleccionar(nodo){
 }
 
 async function abrirPanel(nodo){
+  const token=++panelToken
   activo=nodo;seleccionado=nodo;historial.push(nodo.id);hint.style.opacity='0'
   narrativaActiva=narrativasDeNodo(nodo.id)[0]||null
   mapa.classList.add('partido');panel.classList.add('visible');setTimeout(redim,680)
@@ -720,6 +732,7 @@ const {data: frags_txt} = await db.from('fragmentos')
   .eq('nodo_id', nodo.id)
   .eq('tipo', 'texto')
   .order('orden')
+if (token!==panelToken) return
 
 if (frags_txt && frags_txt.length > 0) {
   const textoCompleto = frags_txt.map(f => f.contenido_texto).join('\n\n')
@@ -727,11 +740,13 @@ if (frags_txt && frags_txt.length > 0) {
   document.getElementById('btn-leer-mas').style.display = 'block'
 }
   const{data:frags}=await db.from('fragmentos').select('*').eq('nodo_id',nodo.id).eq('tipo','imagen').is('contexto_previo',null).order('orden')
+  if(token!==panelToken)return
   if(frags&&frags.length>0){
     galeriaSet(frags)
   }else if(historial.length>1){
     const prev=historial[historial.length-2]
     const{data:cf}=await db.from('fragmentos').select('*').eq('nodo_id',nodo.id).eq('contexto_previo',prev).limit(1)
+    if(token!==panelToken)return
     if(cf?.length)galeriaSet(cf)
     else document.getElementById('galeria').classList.add('oculta')
   }else{document.getElementById('galeria').classList.add('oculta')}
@@ -743,7 +758,12 @@ if (frags_txt && frags_txt.length > 0) {
     const el=document.createElement('div')
     el.style.cssText=`display:flex;align-items:center;gap:.6rem;margin-bottom:.85rem;cursor:pointer;opacity:.35;transition:opacity .3s;`
     el.onmouseenter=()=>el.style.opacity=1;el.onmouseleave=()=>el.style.opacity=.35
-    el.innerHTML=`<div style="width:${peso*3}px;height:1px;background:${col};opacity:.5;flex-shrink:0"></div><span style="font-size:.75rem;letter-spacing:.06em;color:${col};font-family:'Barlow Condensed',sans-serif;font-weight:300">${o.nombre}</span><span style="font-size:.48rem;letter-spacing:.2em;color:rgba(255,255,255,.15);text-transform:lowercase">${tipo||''}</span>${enNav?`<span style="font-size:.42rem;color:${col};opacity:.6">∿</span>`:''}`
+    // construido con textContent: nombre y tipo vienen de la base de datos
+    const linea=document.createElement('div');linea.style.cssText=`width:${peso*3}px;height:1px;background:${col};opacity:.5;flex-shrink:0`
+    const nom=document.createElement('span');nom.style.cssText=`font-size:.75rem;letter-spacing:.06em;color:${col};font-family:'Barlow Condensed',sans-serif;font-weight:300`;nom.textContent=o.nombre
+    const tip=document.createElement('span');tip.style.cssText='font-size:.48rem;letter-spacing:.2em;color:rgba(255,255,255,.15);text-transform:lowercase';tip.textContent=tipo||''
+    el.append(linea,nom,tip)
+    if(enNav){const m=document.createElement('span');m.style.cssText=`font-size:.42rem;color:${col};opacity:.6`;m.textContent='∿';el.appendChild(m)}
     el.onclick=()=>{seleccionado=o;abrirPanel(o)}
     lista.appendChild(el)
   })
@@ -797,10 +817,10 @@ function pos(e){const r=cvs.getBoundingClientRect(),touch=e.touches?.[0]||e;retu
 
 cvs.addEventListener('mousemove',e=>{
   if(!vivo)return;const[px,py]=pos(e);hover=find(px,py)||null;cvs.style.cursor=hover?'pointer':'default'
-  if(drag){drag.ox=(px-ddx)/devicePixelRatio;drag.oy=(py-ddy)/devicePixelRatio}
+  if(drag){drag.ox=(px-ddx)/cvs.width;drag.oy=(py-ddy)/cvs.height}
 })
 cvs.addEventListener('mouseleave',()=>{hover=null})
-cvs.addEventListener('mousedown',e=>{const[px,py]=pos(e);clickX=px;clickY=py;const n=find(px,py);if(n){drag=n;ddx=px-n.ox*devicePixelRatio;ddy=py-n.oy*devicePixelRatio}})
+cvs.addEventListener('mousedown',e=>{const[px,py]=pos(e);clickX=px;clickY=py;const n=find(px,py);if(n){drag=n;ddx=px-n.ox*cvs.width;ddy=py-n.oy*cvs.height}})
 cvs.addEventListener('mouseup',e=>{
   const[px,py]=pos(e),moved=Math.hypot(px-clickX,py-clickY)>5*devicePixelRatio,n=find(px,py)
   if(n&&!moved){seleccionar(n)}else if(!n&&!moved){seleccionado=null;activo=null;narrativaActiva=null;if(panel.classList.contains('visible'))cerrar()}
