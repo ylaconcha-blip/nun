@@ -16,7 +16,11 @@
   #titulo  { top: 18px; left: 20px; color: rgba(255,255,255,.7); letter-spacing: .18em; font-size: 12px; }
   #coords  { bottom: 18px; left: 20px; }
   #aviso   { bottom: 18px; right: 20px; text-align: right; color: rgba(255,255,255,.3); }
-  #ayuda   { top: 18px; right: 20px; text-align: right; color: rgba(255,255,255,.3); }
+  #ayuda   { top: 44px; right: 20px; text-align: right; color: rgba(255,255,255,.3); }
+  #nav     { position: fixed; top: 18px; right: 20px; display: flex; gap: 1.6rem; z-index: 10; }
+  #nav a   { color: rgba(255,255,255,.25); text-decoration: none; font: 11px/1.5 ui-monospace, "SFMono-Regular", Menlo, monospace;
+             letter-spacing: .18em; text-transform: lowercase; transition: color .4s; }
+  #nav a:hover, #nav a.activo { color: rgba(255,255,255,.7); }
   #escala  { bottom: 44px; left: 20px; height: 1px; background: rgba(255,255,255,.5); }
   #escala::after {
     content: attr(data-km); position: absolute; bottom: 3px; left: 0;
@@ -27,6 +31,11 @@
 <body>
 <canvas id="lienzo"></canvas>
 <div class="hud" id="titulo">COSTA · ARICA</div>
+<nav id="nav">
+  <a href="/">mapa</a>
+  <a href="/trayectoria.html">trayectoria</a>
+  <a href="/costa.html" class="activo">costa</a>
+</nav>
 <div class="hud" id="ayuda">rueda o pellizco: zoom · arrastrar: mover</div>
 <div class="hud" id="coords">—</div>
 <div class="hud" id="aviso"></div>
