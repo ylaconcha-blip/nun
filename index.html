@@ -78,6 +78,8 @@ canvas { position:absolute; inset:0; width:100%; height:100%; }
   letter-spacing:.35em; text-transform:lowercase; transition:color .4s; font-weight:300;
 }
 #nav a:hover { color:rgba(255,255,255,.55); }
+/* con el panel de un nodo abierto, el menú se retira para no tapar el botón de cerrar */
+#panel.visible ~ #nav { opacity:0 !important; pointer-events:none; }
 
 /* CAPAS */
 #capas-ui {
@@ -286,11 +288,6 @@ canvas { position:absolute; inset:0; width:100%; height:100%; }
 
 <!-- SUPERFICIE -->
 <div id="superficie">
-  <nav id="nav">
-    <a href="#">proyecto</a>
-    <a href="#">archivo</a>
-    <a href="/trayectoria.html">trayectoria</a>
-  </nav>
   <h1 id="titulo">NùN</h1>
   <p id="sub">memoria oceánica</p>
   <div id="botones-superficie">
@@ -337,6 +334,14 @@ canvas { position:absolute; inset:0; width:100%; height:100%; }
     <div id="panel-asocs"></div>
   </div>
 </div>
+
+<!-- MENÚ: fuera de #superficie, así no desaparece al hundirse -->
+<nav id="nav">
+  <a href="#">proyecto</a>
+  <a href="#">archivo</a>
+  <a href="/trayectoria.html">trayectoria</a>
+  <a href="/costa.html">costa</a>
+</nav>
 
 <div id="hint"></div>
 
